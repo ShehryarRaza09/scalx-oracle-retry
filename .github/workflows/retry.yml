@@ -1,0 +1,41 @@
+name: oracle-retry
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+permissions:
+  actions: write
+  issues: write
+  contents: read
+concurrency: oracle-retry
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q oci
+      - name: Oracle config from secrets
+        env:
+          OCI_CONFIG: ${{ secrets.OCI_CONFIG }}
+          OCI_KEY: ${{ secrets.OCI_KEY }}
+        run: |
+          mkdir -p ~/.oci
+          printf '%s\n' "$OCI_KEY" > ~/.oci/key.pem
+          chmod 600 ~/.oci/key.pem
+          printf '%s\n' "$OCI_CONFIG" | sed "s#^key_file=.*#key_file=$HOME/.oci/key.pem#" > ~/.oci/config
+      - name: Try to create the server
+        env:
+          WA_PHONE: ${{ secrets.WA_PHONE }}
+          WA_KEY: ${{ secrets.WA_KEY }}
+        run: python gh_retry.py
+      - name: Server ready -> tell owner and stop retrying
+        if: ${{ hashFiles('ready.txt') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --title "Oracle server READY" --body "The ScalX server was created. Tell Claude: cloud run" || true
+          gh workflow disable oracle-retry
