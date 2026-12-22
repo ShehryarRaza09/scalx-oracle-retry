@@ -109,7 +109,9 @@ def main():
     if not imgs:
         log("no Ubuntu 22.04 ARM image found"); return
     ads = oci.identity.IdentityClient(cfg).list_availability_domains(comp).data
-    for ad, (cpu, mem) in [(a, sz) for sz in ((2, 12), (1, 6)) for a in ads]:   # smaller size frees up more often
+    # Oracle allows about 3 tries per run (the 4th gets 429), so each run asks for ONE size and the next run for the other
+    size = ((2, 12), (1, 6))[int(time.time() // 300) % 2]
+    for ad, (cpu, mem) in [(a, size) for a in ads]:
         try:
             inst = cc.launch_instance(oci.core.models.LaunchInstanceDetails(
                 compartment_id=comp, availability_domain=ad.name, display_name=NAME, shape="VM.Standard.A1.Flex",
